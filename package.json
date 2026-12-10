@@ -1,0 +1,19 @@
+{
+  "name": "line-photo-backup",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "LINE 群組照片／影音自動備份到 Google Drive，並記錄到 Google Sheet",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "token": "node --env-file=.env scripts/get-token.js",
+    "check": "for f in api/*.js lib/*.js scripts/*.js; do node --check $f || exit 1; done && echo OK"
+  },
+  "dependencies": {
+    "@googleapis/drive": "^27.1.0",
+    "@googleapis/sheets": "^18.1.3",
+    "@vercel/functions": "^3.12.2"
+  }
+}
