@@ -87,7 +87,7 @@ npm run token
 
 ### 5. 部署到 Vercel
 
-1. 把這個資料夾推到 GitHub，在 Vercel「Add New → Project」匯入（Framework 選 **Other**）。
+1. 把這個資料夾推到 Bitbucket（或 GitHub），在 Vercel「Add New → Project」匯入（Framework 選 **Other**）。
    或用 CLI：`npx vercel`。
 2. Vercel 專案 → Settings → Environment Variables，把 `.env.example` 裡的變數都填上，
    至少要有：`LINE_CHANNEL_SECRET`、`LINE_CHANNEL_ACCESS_TOKEN`、`GOOGLE_CLIENT_ID`、
@@ -103,6 +103,8 @@ npm run token
 
 ### 7. 加入群組、鎖定群組
 
+> `ALLOWED_GROUP_IDS` 沒填時是「設定模式」：**任何群組都不會備份**，機器人只回覆 `群組ID` 指令。
+
 1. 把官方帳號邀請進老師群組。
 2. 在群組輸入 `群組ID`，機器人會回覆一串 `C...` 開頭的 ID。
 3. 把它填到 Vercel 的 `ALLOWED_GROUP_IDS`（多個用逗號分隔）並 Redeploy。
@@ -110,23 +112,43 @@ npm run token
 
 ---
 
+## 安全防護
+
+| 防護 | 說明 |
+|---|---|
+| LINE 簽章驗證 | `/api/webhook` 每個請求都驗證 `x-line-signature`，偽造請求回 401，碰不到 Google |
+| 群組白名單（預設拒絕） | 只備份 `ALLOWED_GROUP_IDS` 內的群組；沒填 = 全部不備份 |
+| 自動退出陌生群組 | 名單有設定時，被邀進名單外的群組會回覆該群組 ID 並自動退出 |
+| 補處理 API 只收標頭 | `/api/process` 只接受 `Authorization: Bearer <CRON_SECRET>`，不接受網址參數 |
+| 單檔大小上限 | 超過 `MAX_FILE_MB`（預設 500MB）的檔案標記為「略過」，不下載也不重試 |
+
+要新增第二個群組：先把群組 ID 加進 `ALLOWED_GROUP_IDS` 並 Redeploy，再邀請機器人。
+若先邀請，機器人會退出並回覆群組 ID，把該 ID 加進名單後再邀一次即可。
+
+Vercel 防火牆請**不要**開 Attack Challenge Mode，也不要對 Production 開 Deployment Protection，否則 LINE 的 Webhook 會被擋下。
+
+---
+
 ## 手動補處理
 
-瀏覽器開啟（把 xxx 換成你的 CRON_SECRET）：
+在終端機執行（把 xxx 換成你的 CRON_SECRET）：
 
+```bash
+curl -H "Authorization: Bearer xxx" https://你的專案.vercel.app/api/process
 ```
-https://你的專案.vercel.app/api/process?key=xxx
-```
 
-會回傳 `{"total":3,"done":3,"failed":0,"skipped":0}`。
+會回傳 `{"total":3,"done":3,"failed":0,"skipped":0,"recalled":0}`。
+為了安全，不支援在瀏覽器網址列用 `?key=` 的方式呼叫。
 
-Vercel 免費方案 Cron 一天只能跑一次。若想更頻繁補處理，可以用免費的 <https://cron-job.org> 每 10 分鐘呼叫上面那個網址。
+Vercel 免費方案 Cron 一天只能跑一次。若想更頻繁補處理，可以用免費的 <https://cron-job.org> 每 10 分鐘呼叫一次，並在它的設定裡加上 `Authorization` 標頭。
 
 ## 注意事項
 
 - LINE 只保留訊息內容一段時間，過期會下載失敗（紀錄會寫「檔案可能已過期」）。正常情況 90 秒內就會處理完，不受影響。
 - 一次傳很多張（例如 30 張）時，每張是獨立事件，會平行處理，同一天只會留下一個日期資料夾。
 - 只有「機器人加入群組之後」傳的訊息才收得到，之前的歷史照片無法補抓。
+- 老師在 LINE「收回」訊息時：還沒備份的不會下載；已經備份的**檔案保留**。兩種都會在「紀錄」標記「已收回」和收回時間。
+  只從自己手機「刪除」訊息時 LINE 不會通知，無法得知。
 - 想連 PDF、Word 等檔案也備份，把 `SAVE_TYPES` 設成 `image,video,audio,file`。
 
 ## 專案結構
